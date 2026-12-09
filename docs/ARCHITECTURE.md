@@ -13,7 +13,7 @@ flowchart TB
     A2 -->|webhook: one document| G3[3 · Single-file gate<br/>dedup · FIFO queue · concurrency cap]
     G1 -->|one job per primary document<br/>batches of 2, 7-min spacing| M[2 · Main review<br/>~123 nodes]
     G3 -->|released when a slot is free| M
-    M -->|report PDF, error count,<br/>stage transition, comments| R
+    M -->|HTML report, error count,<br/>stage transition, comments| R
 ```
 
 ## 1 · Dossier gate (`workflows/01-dossier-gate.json`, 14 nodes)
@@ -43,7 +43,7 @@ One execution reviews **one primary document**.
 | Configure | `Extract docType` → `Get type config` → `Merge Config` | Loads this document type's row from `GPMI Review Type Config`. |
 | Review | `Split (generic)` → loop → `AI Review Agent (generic)` or `(fallback-qwen)` | The type's own split code cuts the document into chunks; each chunk is reviewed against the references. Chunks with images go to the fallback agent. |
 | Validate | `Check Empty AI Output` → `Track Outer Retry Count` → `Check Outer Retry Limit` | Blank, cut-off or incomplete answers are re-run (see [GUARDRAILS.md](GUARDRAILS.md)). |
-| Merge & report | `Parse & Merge (generic)` → `Format Report (generic)` → `Format HTML (generic)` → PDF | Chunk answers are parsed, repaired or flagged, merged into one report and rendered. |
+| Merge & report | `Parse & Merge (generic)` → `Format Report (generic)` → `Format HTML (generic)` → `Generate HTML1` → `Rename PDF` | Chunk answers are parsed, repaired or flagged and merged into one report, which is built as an **HTML file directly in code** (no external renderer); the file extension is set from the real file type. |
 | Deliver | `Upload to Zoho (Pass)` → `Update Document Record` | Report uploaded to WorkDrive; link and summary written to the record. |
 | Decide | `Compute Review Outcome` → `Update Error Count (MCP)` → `Decide Blueprint Action` → `Execute Blueprint Transition (MCP)` → `Verify Blueprint State (MCP)` | Moves the record through its approval stages based on the result, then verifies the move happened. |
 | Explain | `Prepare Reject Comment` → `Verify Saved Reject Comment` → `Prepare Audit Requester Updates` | Writes an auditable rejection comment, reads it back to confirm, and stamps the audit trail. |

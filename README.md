@@ -2,8 +2,8 @@
 
 Production n8n system that audits pharmaceutical **regulatory dossiers**: about 65 documents per product
 (specifications, certificates of analysis, stability studies, formulas, SmPC, patient leaflets, MSDS, …).
-Each document is reviewed by an LLM against the other documents that must agree with it. The result is a
-compliance report and an automatic move through the approval workflow in Zoho Creator.
+Each document is reviewed by an LLM against the other documents that must agree with it. The result is an
+HTML compliance report and an automatic move through the approval workflow in Zoho Creator.
 
 | # | Workflow | Role | File |
 |---|---|---|---|
@@ -37,7 +37,7 @@ flowchart LR
     M --> C[(Type config<br/>split · prompt · parse · format)]
     M --> A[LLM review per chunk<br/>DeepSeek → Qwen fallback]
     A --> V[Validate output<br/>blank · cut-off · incomplete]
-    V --> R[Merge, report PDF,<br/>error count, approval stage]
+    V --> R[Merge, HTML report,<br/>error count, approval stage]
 ```
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
@@ -53,7 +53,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 **Guardrails against silent failure** ([docs/GUARDRAILS.md](docs/GUARDRAILS.md))
 - Blank, cut-off (brace-scanned) and wrong-shape answers are detected and re-run.
 - **Completeness block:** the model lists its `planned_ids` first, so skipped checks become detectable.
-- An escalation ladder goes from the primary model to the Qwen fallback (with Tavily and FetchUrl web tools) to another full attempt, 3 at most.
+- An escalation ladder goes from the primary model to the Qwen fallback (with Tavily and FetchUrl web tools) to another full attempt, 5 at most, with growing waits.
 - Truncation repairs are **labelled** `RECOVERED_FROM_TRUNCATION`, never silently passed off as complete.
 
 **Safe write-back to the approval workflow** (Zoho Creator over MCP)
