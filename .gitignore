@@ -1,0 +1,12 @@
+# local / private material — never commit
+*.env
+.env*
+credentials*.json
+private/
+executions/
+*.docx
+*.pdf
+!docs/**/*.pdf
+node_modules/
+.DS_Store
+Thumbs.db

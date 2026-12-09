@@ -1,0 +1,889 @@
+{
+  "name": "GPMI Gate (Per File queue)",
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "connections": {
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Duplicate Guard (30 min)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate Guard (30 min)": {
+      "main": [
+        [
+          {
+            "node": "Is Duplicate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Duplicate?": {
+      "main": [
+        [
+          {
+            "node": "Skipped Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has References?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to GPMI Webhook": {
+      "main": [
+        [
+          {
+            "node": "Queue - Cleanup Old Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue - Take Ticket": {
+      "main": [
+        [
+          {
+            "node": "Queue - Heartbeat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue - Heartbeat": {
+      "main": [
+        [
+          {
+            "node": "Queue - Read Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue - Read Tickets": {
+      "main": [
+        [
+          {
+            "node": "Count Running GPMI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Running GPMI": {
+      "main": [
+        [
+          {
+            "node": "Queue - Can Release?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue - Can Release?": {
+      "main": [
+        [
+          {
+            "node": "Release Now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release Now?": {
+      "main": [
+        [
+          {
+            "node": "Queue - Mark Released",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 90s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 90s": {
+      "main": [
+        [
+          {
+            "node": "Queue - Heartbeat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue - Mark Released": {
+      "main": [
+        [
+          {
+            "node": "Send to GPMI Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has References?": {
+      "main": [
+        [
+          {
+            "node": "Queue - Take Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Blocked - Required Roles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blocked - Required Roles": {
+      "main": [
+        [
+          {
+            "node": "Blocked - Get Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blocked - Get Token": {
+      "main": [
+        [
+          {
+            "node": "Blocked - Read Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blocked - Read Audit": {
+      "main": [
+        [
+          {
+            "node": "Blocked - Build Reason",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blocked - Build Reason": {
+      "main": [
+        [
+          {
+            "node": "Blocked - Write Reason",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blocked - Write Reason": {
+      "main": [
+        [
+          {
+            "node": "Blocked - Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "1687a0aa-872b-44ba-8560-ce2cd6720b35",
+        "options": {}
+      },
+      "id": "891cb3a5-ca43-41d3-a34e-b64107325867",
+      "name": "Webhook1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-N8N-HOST/webhook/gpmi-main",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Webhook1').first().json.body }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "fc1d2712-5736-4794-ac8e-b6e1ad7504bb",
+      "name": "Send to GPMI Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Duplicate guard: the same file (pipeline + primary document) received again within 30 minutes is not run again.\n// The window is measured from the FIRST accepted receipt; duplicates do not extend it. Set body.force_rerun = true to bypass.\nconst WINDOW_MS = 30 * 60 * 1000;\nconst KEEP_MS = 24 * 60 * 60 * 1000;\nconst item = $input.first();\nconst body = (item.json && item.json.body) || {};\nconst pd = body.primary_document || {};\nconst idPart = pd.gpdl_record_id || pd.gpdl_reference || pd.download_url || '';\nconst key = String(body.pipeline_key || '') + '|' + String(idPart);\nconst now = Date.now();\n\nconst sd = $getWorkflowStaticData('global');\nsd.recent = sd.recent || {};\n// forget entries older than 24 h so the store stays small\nfor (const k of Object.keys(sd.recent)) {\n  if (now - sd.recent[k].t > KEEP_MS) delete sd.recent[k];\n}\n\nconst force = body.force_rerun === true || body.force_rerun === 'true';\nconst prev = sd.recent[key];\nlet duplicate = false;\nlet note = '';\n\nif (!idPart) {\n  note = 'no primary document id in the request: guard not applied';\n} else if (prev && !force && now - prev.t < WINDOW_MS) {\n  duplicate = true;\n  const mins = Math.round(((now - prev.t) / 60000) * 10) / 10;\n  note = 'same file received ' + mins + ' min ago (first batch ' + (prev.batch_id || '?') + ', requested by ' + (prev.requested_by || '?') + '): skipped';\n} else {\n  sd.recent[key] = { t: now, batch_id: body.batch_id || '', requested_by: body.requested_by || '' };\n  note = force ? 'force_rerun set: guard bypassed' : prev ? 'previous receipt older than 30 min: accepted' : 'first receipt: accepted';\n}\n\nreturn [{ json: { ...item.json, _dedupe: { key, duplicate, note } }, pairedItem: { item: 0 } }];\n"
+      },
+      "id": "3b48a3ae-da42-4ea3-85bd-9c8e3660d86b",
+      "name": "Duplicate Guard (30 min)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dedupe-is-dup-0001",
+              "leftValue": "={{ $json._dedupe.duplicate }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e92b8ed2-8676-46e0-b7c6-eb7da69ac127",
+      "name": "Is Duplicate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8d90448d-66ec-4b91-ae2f-bb4ec0e3c273",
+      "name": "Skipped Duplicate",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        672,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "gpmi_gate_queue",
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "received_ms",
+              "id": "received_ms",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "batch_id",
+              "id": "batch_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "dedupe_key",
+              "id": "dedupe_key",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "status",
+              "id": "status",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "last_seen_ms",
+              "id": "last_seen_ms",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "value": {
+            "batch_id": "={{ $('Webhook1').first().json.body.batch_id || '' }}",
+            "dedupe_key": "={{ $json._dedupe.key }}",
+            "received_ms": "={{ Date.now() }}",
+            "last_seen_ms": "={{ Date.now() }}",
+            "status": "pending"
+          }
+        },
+        "options": {}
+      },
+      "id": "7a86edeb-ed9d-46ca-ab0d-05e7866e2e72",
+      "name": "Queue - Take Ticket",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "gpmi_gate_queue",
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "received_ms",
+              "condition": "gt",
+              "keyValue": "={{ Date.now() - 48 * 60 * 60 * 1000 }}"
+            }
+          ]
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "ASC"
+      },
+      "id": "a4c8b81f-584c-4257-877a-4a87714fb42a",
+      "name": "Queue - Read Tickets",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "gpmi_gate_queue",
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "received_ms",
+              "condition": "lt",
+              "keyValue": "={{ Date.now() - 48 * 60 * 60 * 1000 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "80bede1e-42e5-4739-8c43-530445ba0e0e",
+      "name": "Queue - Cleanup Old Tickets",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2464,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "gpmi_gate_queue",
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $('Queue - Take Ticket').first().json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "last_seen_ms",
+              "id": "last_seen_ms",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "value": {
+            "last_seen_ms": "={{ Date.now() }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "7c17899a-6807-43f7-8f81-fe18323f8f93",
+      "name": "Queue - Heartbeat",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "notes": "Marks this ticket as alive every loop. Tickets not seen for 5 min are skipped as abandoned."
+    },
+    {
+      "parameters": {
+        "url": "https://YOUR-N8N-HOST/api/v1/executions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "n8nApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "workflowId",
+              "value": "YOUR_MAIN_REVIEW_WORKFLOW_ID"
+            },
+            {
+              "name": "status",
+              "value": "running"
+            },
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "49c4383a-8417-4bd2-b311-646ec2b7ed02",
+      "name": "Count Running GPMI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1344,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "notes": "Lists running executions of GPMI-Review_Dynamic-(Active).",
+      "credentials": {
+        "n8nApi": {
+          "name": "YOUR n8nApi credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// QUEUE - CAN RELEASE?\n// Releases this request only when (a) it is the oldest live pending ticket (FIFO) and\n// (b) fewer than MAX_PARALLEL GPMI-Review executions are running.\n// Edit MAX_PARALLEL to change how many reviews may run at once.\nconst MAX_PARALLEL = 1;\nconst STALE_MS = 5 * 60 * 1000;        // pending ticket without heartbeat for 5 min = abandoned, skipped\nconst LAG_MS = 60 * 1000;              // releases in the last 60 s may not show as running yet\nconst FALLBACK_GAP_MS = 15 * 60 * 1000; // used only if the n8n API check fails\nconst ZOMBIE_MS = 120 * 60 * 1000;     // 'running' for over 120 min = stale status after a crash, ignored\n\nconst now = Date.now();\nconst myId = Number($('Queue - Take Ticket').first().json.id);\nconst rows = $('Queue - Read Tickets').all()\n  .map((i) => i.json)\n  .filter((r) => r && r.id !== undefined && r.id !== null);\n\nconst pending = rows\n  .filter((r) => r.status === 'pending' && (Number(r.id) === myId || now - Number(r.last_seen_ms || 0) < STALE_MS))\n  .sort((a, b) => Number(a.id) - Number(b.id));\nconst position = pending.findIndex((r) => Number(r.id) === myId);\n\nconst released = rows.filter((r) => r.status === 'released');\nconst recentReleases = released.filter((r) => now - Number(r.released_ms || 0) < LAG_MS).length;\nconst lastReleaseMs = released.reduce((m, r) => Math.max(m, Number(r.released_ms) || 0), 0);\n\nconst resp = $input.first().json || {};\nconst apiOk = Array.isArray(resp.data);\n// Only genuinely live runs: no stop time and started within ZOMBIE_MS.\nconst live = apiOk ? resp.data.filter((e) => !e.stoppedAt && now - Date.parse(e.startedAt || 0) < ZOMBIE_MS) : [];\nconst ignored = apiOk ? resp.data.length - live.length : 0;\nconst running = apiOk ? live.length : null;\nconst effective = apiOk ? running + recentReleases : null;\n\nlet release = false;\nlet reason = '';\nif (position > 0) {\n  reason = 'waiting: ' + position + ' request(s) ahead in queue';\n} else if (!apiOk) {\n  release = now - lastReleaseMs >= FALLBACK_GAP_MS;\n  reason = 'n8n API check failed (' + String(resp.error && (resp.error.message || resp.error) || 'no data') + '): fallback 15-min spacing, ' + (release ? 'releasing' : 'waiting');\n} else if (effective < MAX_PARALLEL) {\n  release = true;\n  reason = 'releasing: ' + running + ' running (+' + recentReleases + ' just released) < ' + MAX_PARALLEL;\n} else {\n  reason = 'waiting: ' + running + ' running (+' + recentReleases + ' just released), limit ' + MAX_PARALLEL;\n}\nif (ignored) reason += ' [' + ignored + ' stale running status ignored]';\n\nreturn [{ json: { release, reason, ticket_id: myId, queue_position: position, pending_live: pending.length, running, ignored_stale: ignored, max_parallel: MAX_PARALLEL, checked_at: new Date(now).toISOString() } }];\n"
+      },
+      "id": "6cb39e13-eadc-4523-95ac-c9638b82b21d",
+      "name": "Queue - Can Release?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "release-now-0001",
+              "leftValue": "={{ $json.release }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "e1ee45a3-1518-4b1c-aea6-49752acfc057",
+      "name": "Release Now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1792,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 90
+      },
+      "id": "693e6465-deb3-4718-a484-3f64cd36197a",
+      "name": "Wait 90s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        240
+      ],
+      "notes": "Over 65 s so the waiting run is parked in the database, not kept in memory."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "gpmi_gate_queue",
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $('Queue - Take Ticket').first().json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "status",
+              "id": "status",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "released_ms",
+              "id": "released_ms",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "value": {
+            "released_ms": "={{ Date.now() }}",
+            "status": "released"
+          }
+        },
+        "options": {}
+      },
+      "id": "61c9268e-3793-4d35-bd3f-697d29de58df",
+      "name": "Queue - Mark Released",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        0
+      ]
+    },
+    {
+      "id": "2bfd6c51-4884-4c76-9d86-1c1de72b5e6f",
+      "name": "Has References?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        560,
+        240
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "has-refs-0001",
+              "leftValue": "={{ ($json.body.reference_documents || []).filter(r => r && r.download_url).length }}",
+              "operator": {
+                "operation": "gt",
+                "type": "number"
+              },
+              "rightValue": 0
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e446cd1a-ba6e-47dd-8a87-fc2c5f07dcc5",
+      "name": "Blocked - Required Roles",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        480
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "gpmi_pipeline_map",
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "primary_role",
+              "keyValue": "={{ $('Webhook1').first().json.body.pipeline_key }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "get"
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "d72649e4-7165-41f2-a73f-0221e5a8d41e",
+      "name": "Blocked - Get Token",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        480
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "Tokens",
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "id",
+              "keyValue": "2"
+            }
+          ]
+        },
+        "operation": "get"
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d1ac354a-cee9-414f-b011-8bbcf57c69ba",
+      "name": "Blocked - Read Audit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1120,
+        480
+      ],
+      "parameters": {
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Zoho-oauthtoken {{ $json.token }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 60000
+        },
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "criteria",
+              "value": "={{ 'GP_Document_Library == ' + $('Webhook1').first().json.body.primary_document.gpdl_record_id }}"
+            },
+            {
+              "name": "limit",
+              "value": "200"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "sendQuery": true,
+        "url": "https://www.zohoapis.com/creator/v2/data/YOUR_OWNER/YOUR_APP/report/All_Audit_Trails"
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "039ce307-b8d5-4b6e-b2a4-7a798873d1f3",
+      "name": "Blocked - Build Reason",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        480
+      ],
+      "parameters": {
+        "jsCode": "// Picks the newest \"Awaiting AI\" audit row of this GPDL and builds the reason to write in its Comments.\nconst body = $('Webhook1').first().json.body || {};\nconst res = $input.first().json || {};\nconst rows = Array.isArray(res.data) ? res.data : [];\nconst row = rows\n  .filter((r) => r.Status === 'Awaiting AI')\n  .sort((a, b) => (BigInt(b.ID) > BigInt(a.ID) ? 1 : -1))[0];\nconst roles = String($('Blocked - Required Roles').first().json.reference_roles || '').trim();\nconst reason = 'AI Review NOT run: no reference document was sent with this request'\n  + (roles ? ' (' + body.pipeline_key + ' uses: ' + roles + ')' : '')\n  + '. Check that the reference document is attached to this GPMI with a Document URL, then request AI Review again. Requested by '\n  + (body.requested_by || 'unknown') + '.';\nconst old = String((row && row.Comments) || '').trim();\nconst comments = !old ? reason : old.includes('AI Review NOT run') ? old : old + ' | ' + reason;\nreturn [{ json: { audit_row_id: row ? row.ID : '0', comments, reason } }];\n"
+      }
+    },
+    {
+      "id": "5b340084-ccd9-48f3-b5b1-83b622c1535f",
+      "name": "Blocked - Write Reason",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1568,
+        480
+      ],
+      "parameters": {
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Zoho-oauthtoken {{ $('Blocked - Get Token').first().json.token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify({ data: { Comments: $json.comments } }) }}",
+        "method": "PATCH",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "=https://www.zohoapis.com/creator/v2.1/data/YOUR_OWNER/YOUR_APP/report/All_Audit_Trails/{{ $json.audit_row_id }}"
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "dd043a9e-5014-40e8-9c68-3a929baf0bd1",
+      "name": "Blocked - Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        480
+      ],
+      "parameters": {
+        "jsCode": "// Always ends in an error so the error workflow sends the alert.\nconst body = $('Webhook1').first().json.body || {};\nconst pd = body.primary_document || {};\nconst saved = Number(($input.first().json || {}).code) === 3000;\nthrow new Error('NOT QUEUED, no reference documents: GPDL ' + (pd.gpdl_reference || '?') + ' (' + (body.pipeline_key || '?')\n  + '), requested by ' + (body.requested_by || 'unknown') + '. Reason ' + (saved ? 'written' : 'NOT written')\n  + ' in audit trail. Record status unchanged.');\n"
+      }
+    }
+  ]
+}

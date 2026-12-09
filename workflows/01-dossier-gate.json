@@ -1,0 +1,453 @@
+{
+  "name": "GPMI-Review_gate",
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "connections": {
+    "Webhook ALL Files": {
+      "main": [
+        [
+          {
+            "node": "Get Cliq token1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send for test file download",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Pipeline Map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pipeline Map": {
+      "main": [
+        [
+          {
+            "node": "Build Pipeline Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Pipeline Items": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Merge Finish Signal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call Main Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Main Workflow": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for token refresh (15s)": {
+      "main": [
+        [
+          {
+            "node": "Get Cliq token1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Finish Signal": {
+      "main": [
+        [
+          {
+            "node": "Get Cliq token2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for token refresh (15s)1": {
+      "main": [
+        [
+          {
+            "node": "Get Cliq token2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Cliq token2": {
+      "main": [
+        [
+          {
+            "node": "cliq message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Cliq token1": {
+      "main": [
+        [
+          {
+            "node": "cliq message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cliq message": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Wait for token refresh (15s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cliq message1": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Wait for token refresh (15s)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "GPMI-Review-GATE",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -48,
+        0
+      ],
+      "id": "4054ae8d-6297-4d63-899c-7c7b5b520218",
+      "name": "Webhook ALL Files"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "YOUR_DATA_TABLE_ID",
+          "mode": "list",
+          "cachedResultName": "gpmi_pipeline_map"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "active",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        208,
+        0
+      ],
+      "id": "b1aa413b-2b65-4bfb-aeb1-a709d9100622",
+      "name": "Get Pipeline Map"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ═══════════════════════════════════════════════════════════════\n// GPMI-Review_GATE — Code Node: \"Build Pipeline Items\"\n// ---------------------------------------------------------------\n// Position in flow:  Webhook ALL Files → Get Pipeline Map → [THIS NODE]\n//\n// What it does:\n//   1. Runs the SAME detectRole() as the main workflow's\n//      Extract-code-2docx.js against every document_name in the webhook\n//      payload — kept byte-identical so GATE and the main workflow always\n//      agree on role classification.\n//   2. Reads the gpmi_pipeline_map rows (from \"Get Pipeline Map\", which\n//      feeds $input of this node).\n//   3. For every pipeline-map row: finds the batch documents whose role ==\n//      primary_role, and the documents whose role is in reference_roles.\n//   4. Emits ONE item PER primary document (duplicates — e.g. 3 API specs\n//      for a combination product — each get their own audit run against the\n//      same shared reference set).\n//\n// Output item shape:\n//   {\n//     pipeline_key, batch_id, gpmi_record_id, product_code, generic_name,\n//     gpmi_trade_code_data,\n//     primary_document: { gpdl_record_id, document_name, gpdl_reference,\n//                         download_url, role },\n//     reference_documents: [ {...}, {...} ]\n//   }\n// ═══════════════════════════════════════════════════════════════\n\n// ── detectRole() — MUST stay identical to Extract-code-2docx.js ──\nconst ROLE_MAP = [\n  { pattern: /method\\s+of\\s+analysis\\s+of\\s+finished/i, role: \"METHOD_ANALYSIS_FP\" },\n  { pattern: /analytical\\s+method\\s+validation.*assay/i, role: \"AMV_ASSAY\" },\n  { pattern: /analytical\\s+method.*validation.*report.*micro|validation\\s+report.*micro/i, role: \"AMV_REPORT_MICRO\" },\n  { pattern: /analytical\\s+method.*validation.*protocol.*micro|validation\\s+protocol.*micro/i, role: \"AMV_PROTOCOL_MICRO\" },\n  { pattern: /analytical\\s+method.*validation.*microbiology/i, role: \"AMV_MICRO\" },\n  { pattern: /analytical\\s+method\\s+validation.*protocol.*sterility|sterility\\s+method\\s+validation/i, role: \"AMV_PROTOCOL_STERILITY\" },\n  { pattern: /analytical\\s+method.*validation.*report.*sterility/i, role: \"AMV_REPORT_STERILITY\" },\n  { pattern: /analytical\\s+method.*validation.*protocol.*\\bbet\\b/i, role: \"AMV_PROTOCOL_BET\" },\n  { pattern: /analytical\\s+method.*validation.*report.*\\bbet\\b/i, role: \"AMV_REPORT_BET\" },\n  { pattern: /analytical\\s+method.*validation.*(?:report|protocol).*dissolution|validation\\s+(?:report|protocol).*dissolution/i, role: \"AMV_REPORT_DISSOLUTION\" },\n  { pattern: /analytical\\s+method.*validation.*report.*related\\s+substance/i, role: \"AMV_REPORT_RELATED_SUBSTANCE\" },\n  { pattern: /analytical\\s+method.*validation.*protocol.*related\\s+substance/i, role: \"AMV_PROTOCOL_RELATED_SUBSTANCE\" },\n  { pattern: /finish\\s+product\\s+release/i, role: \"FP_RELEASE\" },\n  { pattern: /qualitative.*quantitative/i, role: \"QQ\" },\n  { pattern: /specifications?\\s+of\\s+finished/i, role: \"SPEC_FP\" },\n  // Zone IVB variants sit ABOVE their plain counterparts: the plain patterns have no zone qualifier and would also match IVB titles.\n  { pattern: /\\bstability\\s+protocols?\\s+and\\s+reports?\\s+for\\s+(?:finished\\s+products?|fp)\\s+zone\\s*(?:iv\\s*b|4\\s*b)\\b/i, role: \"STABILITY_FP_4B\" },\n  { pattern: /\\bstability\\s+protocols?\\s+and\\s+reports?\\s+for\\s+(?:api|active\\s+pharmaceutical\\s+ingredient)\\s+zone\\s*(?:iv\\s*b|4\\s*b)\\b/i, role: \"STABILITY_API_4B\" },\n  { pattern: /\\bstability\\s+protocols?\\s+and\\s+reports?\\s+for\\s+(?:finished\\s+products?|fp)\\b/i, role: \"STABILITY_FP\" },\n  { pattern: /\\bstability\\s+protocols?\\s+and\\s+reports?\\s+for\\s+(?:api|active\\s+pharmaceutical\\s+ingredient)\\b/i, role: \"STABILITY_API\" },\n  { pattern: /coa\\s+(for|of)\\s+finished/i, role: \"COA_FINISHED\" },\n  { pattern: /specification\\s+of\\s+excipients/i, role: \"EXCIPIENT_SPEC\" },\n  { pattern: /coa\\s+of\\s+excipients/i, role: \"COA_EXCIPIENTS\" },\n  { pattern: /manufacturing\\s+process/i, role: \"FPMP\" },\n  { pattern: /coa\\s+for\\s+api/i, role: \"COA_API\" },\n  { pattern: /specifications?\\s+of\\s+api/i, role: \"API_SPEC\" },\n  { pattern: /method\\s+of\\s+analysis\\s+of\\s+api/i, role: \"METHOD_ANALYSIS_API\" },\n  { pattern: /product\\s+development\\s+report/i, role: \"PDR\" },\n  { pattern: /in[\\s-]*process[\\s-]*(?:control|spec)/i, role: \"FP_INPROCESS\" },\n  { pattern: /smpc/i, role: \"SMPC\" },\n  { pattern: /patient\\s+information|pil/i, role: \"PIL\" },\n  { pattern: /packing\\s+material\\s+spec/i, role: \"PACKING_SPEC\" },\n  { pattern: /storage\\s+condition/i, role: \"STORAGE\" },\n  { pattern: /analytical\\s+method\\s+validation\\s+of\\s+api/i, role: \"AMV_API\" },\n  { pattern: /literature\\s+review/i, role: \"LITERATURE_REVIEW\" },\n  { pattern: /compendium\\s+monograph\\s*[-–]?\\s*api/i, role: \"MONOGRAPH_API\" },\n  { pattern: /compendium\\s+monograph\\s*[-–]?\\s*(?:fp|finished)/i, role: \"MONOGRAPH_FP\" },\n  { pattern: /chemical\\s+properties/i, role: \"CHEM_PROPERTIES\" },\n  { pattern: /physi[oc]*chemical\\s+characteristics?\\s+of\\s+excipients/i, role: \"PHYS_CHEM_EXC\" },\n  { pattern: /physical.*chemical/i, role: \"PHYS_CHEM\" },\n  { pattern: /organoleptic/i, role: \"ORGANOLEPTIC\" },\n  { pattern: /product\\s+release/i, role: \"PRODUCT_RELEASE\" },\n  { pattern: /working\\s+standard\\s+msds/i, role: \"WS_MSDS\" },\n  { pattern: /finished\\s+product\\s+msds/i, role: \"MSDS_FP\" },\n  { pattern: /msds/i, role: \"MSDS\" },\n  { pattern: /api\\s+summary/i, role: \"API_SUMMARY\" },\n  { pattern: /inn.*atq/i, role: \"INN_ATQ\" },\n  { pattern: /coa\\s+for\\s+packing/i, role: \"COA_PACKING\" },\n];\nfunction detectRole(name) {\n  for (const entry of ROLE_MAP) {\n    if (entry.pattern.test(name)) return entry.role;\n  }\n  return \"REFERENCE\";\n}\n\n// ⚠️ Update 'Webhook ALL Files' if your webhook trigger node has a different name.\nconst webhookBody = $('Webhook ALL Files').first().json.body;\nconst documents = webhookBody.documents || [];\n\n// Tag every document in this batch with its detected role\nconst tagged = documents.map((d) => ({\n  gpdl_record_id: d.gpdl_record_id,\n  document_name: d.document_name,\n  gpdl_reference: d.gpdl_reference,\n  download_url: d.download_url,\n  role: detectRole(d.document_name || ''),\n}));\n\n// gpmi_pipeline_map rows (from \"Get Pipeline Map\" node feeding this one)\nconst pipelineRows = $input.all().map((item) => item.json);\n\nconst results = [];\nfor (const row of pipelineRows) {\n  const primaryRole = row.primary_role;\n  const refRoles = (row.reference_roles || '')\n    .split(',')\n    .map((s) => s.trim())\n    .filter(Boolean);\n\n  const primaries = tagged.filter((d) => d.role === primaryRole);\n  if (primaries.length === 0) continue; // this pipeline's primary doc isn't in this batch — skip\n\n  // NEW: QQ Formula always sorted first among reference documents (stable\n  // sort — everything else keeps its original relative order). Requested\n  // specifically for PIL review (QQ carries the master composition list\n  // PIL Section 6 must match exactly), but harmless and low-risk to apply\n  // to every pipeline — it's an ordering convenience only, never changes\n  // which documents are included.\n  const references = tagged\n    .filter((d) => refRoles.includes(d.role))\n    .sort((a, b) => (a.role === 'QQ' ? -1 : 0) - (b.role === 'QQ' ? -1 : 0));\n\n  // One item PER primary document.\n  for (const primary of primaries) {\n    results.push({\n      json: {\n        pipeline_key: primaryRole,\n        batch_id: webhookBody.batch_id,\n        gpmi_record_id: webhookBody.gpmi_record_id,\n        product_code: webhookBody.product_code,\n        // NEW: GP_Master_Index now sends a real human-readable product name\n        // here (e.g. \"Silver Sulfadiazine Cream USP 1% w/w\"), not just a Zoho\n        // record ID as before — pass it through unchanged so the main workflow\n        // can use it as the ground-truth product name in its report header,\n        // instead of relying on whatever the AI review agent parsed out of\n        // the document text itself.\n        generic_name: webhookBody.generic_name,\n        // NEW: forward the Trade Code lookup array (branded/trade-name variants\n        // of this generic, per market/pack — country, pack type, shelf life,\n        // approval status, etc.) unchanged to every pipeline's execution. Only\n        // the PIL review pipeline actually consumes this (see Split (generic)\n        // in the main workflow), but it costs nothing to pass it through for\n        // every pipeline_key, and keeps this node's output shape uniform.\n        gpmi_trade_code_data: webhookBody.gpmi_trade_code_data || [],\n        primary_document: primary,\n        reference_documents: references,\n      },\n    });\n  }\n}\n\nreturn results;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        0
+      ],
+      "id": "5eb470c5-54e6-4eec-b9b9-f44fa85b721a",
+      "name": "Build Pipeline Items"
+    },
+    {
+      "parameters": {
+        "batchSize": 2,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        624,
+        0
+      ],
+      "id": "b93424d5-b3ab-4b2e-8fee-d0bb76156084",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "amount": 7,
+        "unit": "minutes"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        160
+      ],
+      "id": "a2a85ea5-460a-4c77-befc-b86ee698b50d",
+      "name": "Wait"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-N8N-HOST/webhook/GPMI-Review-Main",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        816,
+        80
+      ],
+      "id": "f0d2ed43-010e-4667-a7c7-07ec990391b8",
+      "name": "Call Main Workflow"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://cliq.zoho.com/company/YOUR_ORG_ID/api/v2/channelsbyname/ai/message",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Zoho-oauthtoken {{ $('Get Cliq token1').first().json.token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=📥 *GPMI Files Received*\n\nReceived GPMI files for product code: {{ $('Webhook ALL Files').first().json.body.product_code }}\nTotal files received: {{ ($('Webhook ALL Files').first().json.body.documents || []).length }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b55c9a9b-1f96-4b58-8598-2a49ee759d78",
+      "name": "cliq message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        432,
+        -416
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "id": "aaa08741-44be-498f-a137-e35e45c74520",
+      "name": "Wait for token refresh (15s)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { done: true, totalItems: items.length } }];"
+      },
+      "id": "8fd608a1-7606-479d-b313-ed03b4ff8e1f",
+      "name": "Merge Finish Signal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://cliq.zoho.com/company/YOUR_ORG_ID/api/v2/channelsbyname/ai/message",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Zoho-oauthtoken  {{ $('Get Cliq token2').first().json.token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=✅ *GPMI Review Files Sent*\n\nTotal files received: {{ ($('Webhook ALL Files').first().json.body.documents || []).length }}\nTotal files sent for review: {{ $('Merge Finish Signal').first().json.totalItems }}\n*Product Code:* {{ $('Webhook ALL Files').first().json.body.product_code }}\n*Finished At:* {{ $now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd HH:mm:ss') }} IST"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0d099300-2cee-4679-b31b-4ef3fe25fa6a",
+      "name": "cliq message1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1248,
+        -160
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "id": "edc04ef3-7056-48a3-8ae9-e16b7825f317",
+      "name": "Wait for token refresh (15s)1",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1456,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-N8N-HOST/webhook/GPMI_Test_File_Download",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        208,
+        304
+      ],
+      "id": "1e1ad581-fe8a-4b8b-b2b1-d7154d6563f7",
+      "name": "Send for test file download"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "YOUR_DATA_TABLE_ID",
+          "mode": "list",
+          "cachedResultName": "Tokens"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "8"
+            }
+          ]
+        }
+      },
+      "id": "c94cf92f-e675-448e-80a4-d3f87ddd1b78",
+      "name": "Get Cliq token2",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        -160
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "YOUR_DATA_TABLE_ID",
+          "mode": "list",
+          "cachedResultName": "Tokens"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "8"
+            }
+          ]
+        }
+      },
+      "id": "b1b64c13-a280-4844-a44f-64e07e71ab2f",
+      "name": "Get Cliq token1",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        208,
+        -416
+      ]
+    }
+  ]
+}
