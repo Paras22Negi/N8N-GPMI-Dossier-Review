@@ -11,14 +11,15 @@ HTML compliance report and an automatic move through the approval workflow in Zo
 | 2 | **Main review** | Reviews one document: download, extract, chunk, LLM review, validate, merge, report, write back | [`02-main-review.json`](workflows/02-main-review.json) |
 | 3 | **Single-file gate** | Re-review after a person fixes a document: duplicate guard, reference check, FIFO queue, concurrency cap | [`03-single-file-gate-queue.json`](workflows/03-single-file-gate-queue.json) |
 
-> **Demo video:**
->
+## Demo videos
+
+**1 · The two gates** (dossier gate + single-file queue, illustrated)
+
 https://github.com/user-attachments/assets/4f9c9ccf-4dda-420c-8a88-6f47182d8e5a
 
+**2 · The main review** (illustrated, plus a redacted real production run)
+
 https://github.com/user-attachments/assets/911a86d4-1877-4859-8b55-d9134f84e511
-
-
->  <!-- DEMO_LINK -->
 
 ---
 
