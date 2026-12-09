@@ -27,8 +27,8 @@ flowchart LR
 
 | Node | Purpose |
 |---|---|
-| `Duplicate Guard (30 min)` ([src](../src/single-file-gate/duplicate-guard-30-min.js)) | Key = pipeline + primary document. The same key within 30 minutes of the **first** accepted receipt is skipped; repeats do not extend the window. `force_rerun: true` bypasses it. Entries older than 24 h are forgotten so the store stays small. |
-| `Has References?` → `Blocked - …` ([src](../src/single-file-gate/blocked-build-reason.js)) | No reference documents means no review. The reason, including which reference types this document type expects, is written into the newest "Awaiting AI" audit-trail row, and the run ends in an error so the error workflow sends an alert. The record's stage is left unchanged. |
+| `Duplicate Guard (30 min)` ([src](../src/single-file-gate/duplicate-guard-30-min.js)) | Key = pipeline + primary document. The same key within 30 minutes of the last **accepted** request is skipped; skipped repeats do not extend the window. `force_rerun: true` bypasses it (and restarts the window). Requests without a primary document id are not checked. Entries older than 24 h are forgotten so the store stays small. |
+| `Has References?` → `Blocked - …` ([src](../src/single-file-gate/blocked-build-reason.js)) | No reference documents means no review. The reason, including which reference types this document type expects, is written into the newest "Awaiting AI" audit-trail row, and the run ends in an error so the instance's error workflow sends an alert. The record's stage is left unchanged. |
 | `Queue - Take Ticket` / `Heartbeat` | Ticket row in `gpmi_gate_queue`; `last_seen_ms` is refreshed on every loop. |
 | `Count Running GPMI` | n8n API: running executions of the main review. |
 | `Queue - Can Release?` ([src](../src/single-file-gate/queue-can-release.js)) | Release decision, below. |
@@ -50,5 +50,12 @@ A ticket is released only when **both** are true:
 **If the n8n API check itself fails**, the gate does not stop. It falls back to releasing at most one review
 every **15 minutes**.
 
-Every decision returns a plain-text `reason`, such as `waiting: 2 request(s) ahead in queue` or `releasing: 0
+Every decision returns a plain-text `reason` in the execution log, such as `waiting: 2 request(s) ahead in queue` or `releasing: 0
 running (+0 just released) < 1`, so the execution log explains itself.
+
+## Known limitations (next improvements)
+
+- A request blocked for missing references has already used its 30-minute duplicate slot, so a corrected request within 30 minutes needs `force_rerun`. Moving the duplicate check after the reference check fixes this.
+- Reviews parked in a long retry wait show as `waiting`, not `running`, in the n8n API, so the gate can release a second review while one is waiting. Counting `waiting` executions too fixes this.
+- A queued request has no maximum wait, and a failed hand-off to the main review is not retried.
+- The cap applies to re-review requests only; the dossier gate paces itself (two jobs every 7 minutes) and does not wait for this queue.

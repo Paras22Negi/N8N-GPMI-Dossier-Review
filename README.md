@@ -46,15 +46,15 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 **Config-driven review instead of 32 hard-coded branches** ([config/](config/))
 - The first version had **235 nodes and a branch per document type**.
-- The current review is one generic pipeline. For each document type it loads that type's split code, prompt, parser and formatter from a Data Table and runs them with `new Function`.
+- The current review is one generic pipeline. For each document type it loads that type's split code, prompt and parser from a Data Table and runs the code with `new Function`.
 - New document types and prompt fixes ship without touching the workflow.
 - The sandboxed code only ever sees document data. Config never enters it, so prompt text can't be mistaken for content.
 
 **Guardrails against silent failure** ([docs/GUARDRAILS.md](docs/GUARDRAILS.md))
-- Blank, cut-off (brace-scanned) and wrong-shape answers are detected and re-run.
-- **Completeness block:** the model lists its `planned_ids` first, so skipped checks become detectable.
+- Blank, prose-only and cut-off (brace-scanned) answers are detected and re-run.
+- **Completeness block:** for most document types the model lists its `planned_ids` first, so skipped checks become detectable.
 - An escalation ladder goes from the primary model to the Qwen fallback (with Tavily and FetchUrl web tools) to another full attempt, 5 at most, with growing waits.
-- Truncation repairs are **labelled** `RECOVERED_FROM_TRUNCATION`, never silently passed off as complete.
+- 30 of 34 per-type parsers repair cut-off JSON instead of losing the report; 4 already label the repair in the report (`RECOVERED_FROM_TRUNCATION`), and the rest are being brought in line.
 
 **Safe write-back to the approval workflow** (Zoho Creator over MCP)
 - Stage-aware Blueprint routing never guesses a transition.
@@ -68,7 +68,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - If the API is down, the gate falls back to 15-minute spacing.
 
 **Document classification and pairing** ([src/gate/build-pipeline-items.js](src/gate/build-pipeline-items.js))
-- About 50 ordered regex roles, identical in the gate and the extractor, plus a pipeline map that pairs each primary document with its evidence.
+- 47 ordered regex patterns, kept in sync between the gate and the extractor, plus a pipeline map that pairs each primary document with its evidence.
 - Combination products get one review per API.
 
 ## Repository layout

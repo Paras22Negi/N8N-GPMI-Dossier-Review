@@ -24,8 +24,8 @@ quantitative formula, `PIL` = patient information leaflet).
 | `splitCode` | `Split (generic)` | JavaScript that cuts the document into review chunks and writes each chunk's `userMessage` |
 | `systemMessage` | `AI Review Agent (generic)` | The review prompt for this document type |
 | `parserMergeCode` | `Parse & Merge (generic)` | JavaScript that parses every chunk's JSON answer, repairs or flags truncation, and merges chunks into one report |
-| `formatReportCode` | `Format Report (generic)` | Optional per-type report builder |
-| `formatHtmlCode` | `Format HTML (generic)` | Optional per-type HTML layout |
+| `formatReportCode` | (reserved) | Optional per-type report builder. **Currently unused:** the node that would pass it on is disabled, and the universal `Format Report (generic)` runs for every type |
+| `formatHtmlCode` | (reserved) | Optional per-type HTML layout. **Currently unused**, same reason; the universal `Format HTML (generic)` runs |
 
 **How a row runs.** The generic node reads the row and executes the code column as a function body:
 
@@ -36,7 +36,7 @@ const result = fn(shim);   // shim exposes only the document data: .all() / .fir
 
 - **Channel separation.** The code body only sees document data. Config values are read and used in the generic node and never passed into the sandbox, so no config text can be mistaken for document content.
 - **Defensive decode.** Code pasted into the table can arrive HTML-entity-encoded from a rich-text paste, so it is decoded before running.
-- **Empty column = default.** No `splitCode` means one unsplit chunk; no formatter code means the generic formatter is used.
+- **Empty column = default.** No `splitCode` means one unsplit chunk. A document type with **no config row** ends the run without a review.
 
 34 document types are configured, about 5.5 MB of code and prompts in total; see [`doc-types.md`](doc-types.md).
 One complete row is published as a worked example in [`example-PIL/`](example-PIL/). Its code is real; its prompt
