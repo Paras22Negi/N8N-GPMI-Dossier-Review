@@ -108,6 +108,36 @@ docs/        architecture, guardrails, the queue design and the project history
 From a 235-node, 32-branch workflow with manual uploads to a three-workflow, config-driven system with a queue
 and verified write-back. See [docs/EVOLUTION.md](docs/EVOLUTION.md).
 
+## Side note: experience and pathway
+
+**First approach**
+- Web search went wrong in two ways. The primary model's built-in search was configured but probably did nothing for any document type, because a required API-mode setting was missing. The only sign was a validation warning during an unrelated push. The fallback agent's search tool was never called at all. A separate test workflow found three causes stacked on each other. The prompt only said to look things up "when" possible. The tool code used `fetch`, which n8n's tool sandbox doesn't provide. And the public search instance it called now returned a bot challenge. The fix was explicit tool instructions, the old tool rewritten on n8n's own HTTP helper (it now does only Wikipedia lookups), and new Tavily search and FetchUrl tools.
+
+**What broke in production**
+- **The model provider failed in ways nothing caught.** One call sent about 79k prompt tokens and got back zero completion tokens, with no error. I added a blank-output check. My first version would have retried with an empty prompt, because the agent node passes on only its answer. The retry now re-reads the chunk's prompt from the split step. In a later incident, six of seven failed runs in one afternoon returned the same "Forbidden" error after the provider account's budget ran out. I re-ran one as a probe before re-sending the rest a minute apart.
+- **My first fix to the truncation repair failed on a real answer.** The answer was cut off inside a property *name*, not a value, so closing the quote still left invalid JSON. The second version tracks whether the open string is a key or a value and drops a dangling key. Replayed on that answer, it recovered all 47 checks from what had been an empty report.
+- **Not every empty report was truncation.** One Physical & Chemical report failed while its completion tokens were about half the limit. Over several revisions, the prompt had picked up a second, abandoned output schema. That schema included an instruction to write a whole HTML report inside a JSON string. The parser never read any of it. I removed those sections and kept only the schema the parser reads. Since then I compare completion tokens with the limit before assuming a failure is about size.
+- **The parser dropped complete answers.** In Stability reviews, 4 of 10 chunks failed to parse. The model had copied the prompt's quoted rule text into JSON without escaping the inner quotes. A last-resort inner-quote repair recovered all 9 real failing outputs in testing. Answers that already parsed came out unchanged. The same investigation found outdated numeric limits hard-coded in that type's split code, not in its prompt.
+- **A shared node lost data between steps.** The agent node passes on only its answer, so every document type's merge step got an empty document list. Every report then showed a false "no usable manifest" warning. I fixed it by re-attaching the list from the split step. The same day, the fix seemed to revert after publishing. The likely cause was an editor tab left open, which saved its old copy over the API change. Since then I check the published version, not just the draft.
+- **Some "AI misses" were extraction gaps.**
+  - The Word extractor appends headers and footers after the body. The model reported a header as missing while it sat at the end of the text. A prompt note now says where headers appear.
+  - A placeholder monograph page with "Not Applicable" drawn as a vector watermark returned no text at all. A prompt rule now treats an empty or "Not Applicable" monograph as "no monograph exists". Separately, I added an OCR fallback for scanned pages to the extraction service. It labels each page it reads as machine-read text.
+  - Some Word layouts still need work: in one flow chart built from text boxes, a line was lost because the paragraph matcher stopped at the text box's closing tag.
+- **A config row lost its parser after an accidental delete.** I recovered the exact code from an earlier execution's stored config read. Identical checksums from two runs a day apart showed it was word for word.
+
+**Trade-offs I chose**
+- **Split by output scope, not input size.** For the types that hit the output ceiling, each call gets the full reference set and only the document sections its check range needs. Summaries are recomputed from the merged checks, never taken from one chunk. Repairing cut-off JSON is a safety net. Once truncation is confirmed for a type, the fix is to split that type further.
+- **One generic completeness instruction.** The instruction is added in the shared split step, not written into each type's prompt. Editing the prompts would have meant pasting about 15 prompts into the Data Table by hand and checking each one.
+- **Reviewer comments are checked before anything changes.** Each comment is compared against the extracted text and the report. If an absence comes from the company's own document template, the check is reported as INFO; it isn't removed. Real defects stay failed.
+
+**What I learned**
+- Test before changing a shared node. Before touching the shared extraction code, I replayed 50 saved production requests through the old and new code in a test workflow. The text was identical on every ordinary document.
+- Separate copies of "the same" parser drift apart. Each config row holds its own copy, so a fix made in one row stays missing from the others until someone ports it.
+
+**Where it could go next**
+- Load one shared parser library at run time instead of per-row copies, so truncation, quote and ordering fixes reach every document type at once.
+- Cover more Word layouts in the extractor, such as text boxes and other nested content.
+
 ## Note on this repository
 
 This system runs in production at a pharmaceutical company. Shared with permission as a portfolio piece; review
